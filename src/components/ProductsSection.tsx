@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
-import { formatMoney } from "../lib/calc";
+import { calculate, formatMoney } from "../lib/calc";
 import { CURRENCY_SYMBOLS } from "../lib/data";
-import type { Product, ProductInfo } from "../lib/model";
+import { costoProducto, type Product, type ProductInfo } from "../lib/model";
 import { ProductInfoForm } from "./ProductInfoForm";
 import { Section } from "./Section";
 
@@ -9,13 +9,16 @@ interface Props {
   products: Product[];
   onLoad: (p: Product) => void;
   onDuplicate: (p: Product) => void;
-  onUpdate: (id: string, info: ProductInfo) => void;
+  onUpdate: (id: string, info: ProductInfo, precio?: number) => void;
   onDelete: (p: Product) => void;
   onExport: () => void;
   onImport: (file: File) => void;
   onQuote: (p: Product | null) => void;
   onPedido: (p: Product) => void;
 }
+
+/** Precio que da la calculadora para el producto (si lo editaste a mano, puede ser otro). */
+const precioCalculado = (p: Product) => calculate({ ...p.profile, ...p.piece }).total;
 
 const dateFmt = new Intl.DateTimeFormat("es-AR", { dateStyle: "short", timeStyle: "short" });
 
@@ -89,9 +92,10 @@ export function ProductsSection({ products, onLoad, onDuplicate, onUpdate, onDel
                     <li key={p.id} className="py-4">
                       <ProductInfoForm
                         initial={p}
+                        precio={{ valor: p.results.total, calculado: precioCalculado(p), symbol: sym }}
                         submitLabel="Guardar cambios"
-                        onSubmit={(info) => {
-                          onUpdate(p.id, info);
+                        onSubmit={(info, precio) => {
+                          onUpdate(p.id, info, precio);
                           setEditingId(null);
                         }}
                         onCancel={() => setEditingId(null)}
@@ -121,10 +125,14 @@ export function ProductsSection({ products, onLoad, onDuplicate, onUpdate, onDel
                       <dl className="mt-2 grid grid-cols-3 gap-2 text-xs tabular-nums sm:max-w-md">
                         <div>
                           <dt className="text-stone-500">Costo</dt>
-                          <dd className="font-medium">{money(p.results.costo + p.results.insumos)}</dd>
+                          <dd className="font-medium">{money(costoProducto(p))}</dd>
                         </div>
                         <div>
-                          <dt className="text-stone-500">Precio (×{p.piece.profitMultiplier.toLocaleString("es-AR")})</dt>
+                          <dt className="text-stone-500">
+                            {Math.abs(p.results.total - precioCalculado(p)) > 0.004
+                              ? "Precio (editado)"
+                              : `Precio (×${p.piece.profitMultiplier.toLocaleString("es-AR")})`}
+                          </dt>
                           <dd className="font-semibold text-teal-800 dark:text-teal-300">{money(p.results.total)}</dd>
                         </div>
                         <div>

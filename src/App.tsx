@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDialog } from "./components/Dialog";
+import { EstadisticasSection } from "./components/EstadisticasSection";
 import { ExportPanel } from "./components/ExportPanel";
 import { PedidoForm } from "./components/PedidoForm";
 import { PedidosSection } from "./components/PedidosSection";
@@ -8,7 +9,7 @@ import { PieceSection } from "./components/PieceSection";
 import { ProfileSection } from "./components/ProfileSection";
 import { QuoteBuilder, type QuoteSource } from "./components/QuoteBuilder";
 import { ResultsPanel } from "./components/ResultsPanel";
-import { calculate, formatMoney, round2 } from "./lib/calc";
+import { calculate, formatMoney, precioMercadoLibre, round2 } from "./lib/calc";
 import { CURRENCY_SYMBOLS, type Currency } from "./lib/data";
 import {
   defaultPiece,
@@ -80,15 +81,16 @@ function avisoMsg(p: Pedido, aviso: Aviso): string {
 
 // ---------- pantallas: pedidos (inicio) y calculadora ----------
 
-type View = "pedidos" | "calculadora";
+type View = "pedidos" | "calculadora" | "estadisticas";
 
 const VIEWS: { key: View; label: string; hash: string }[] = [
   { key: "pedidos", label: "Pedidos", hash: "#/pedidos" },
   { key: "calculadora", label: "Calculadora", hash: "#/calculadora" },
+  { key: "estadisticas", label: "Estadísticas", hash: "#/estadisticas" },
 ];
 
 // Se usa el hash para que funcionen "atrás" y los marcadores sin configurar el hosting
-const viewFromHash = (): View => (window.location.hash === "#/calculadora" ? "calculadora" : "pedidos");
+const viewFromHash = (): View => VIEWS.find((v) => v.hash === window.location.hash)?.key ?? "pedidos";
 
 function useView() {
   const [view, setView] = useState<View>(viewFromHash);
@@ -305,8 +307,15 @@ export default function App({ backend, initial, user, onLogout }: AppProps) {
     toast.show(`“${info.name}” guardado en Mis productos.`);
   }
 
-  function updateProduct(id: string, info: ProductInfo) {
-    setProducts((list) => list.map((x) => (x.id === id ? { ...x, ...info } : x)));
+  function updateProduct(id: string, info: ProductInfo, precio?: number) {
+    setProducts((list) =>
+      list.map((x) => {
+        if (x.id !== id) return x;
+        if (precio === undefined) return { ...x, ...info };
+        // El precio de venta se puede cambiar a mano: el costo queda igual y el precio ML se recalcula
+        return { ...x, ...info, results: { ...x.results, total: precio, precioML: precioMercadoLibre(precio, x.profile) } };
+      }),
+    );
     toast.show("Producto actualizado.");
   }
 
@@ -345,7 +354,7 @@ export default function App({ backend, initial, user, onLogout }: AppProps) {
   function pedidoDesdeCalculadora() {
     setPedidoForm({
       mode: "new",
-      initial: { ...emptyInput(draft.currency), items: [itemLibre({ precioUnitario: round2(results.total) })] },
+      initial: { ...emptyInput(draft.currency), items: [itemLibre({ precioUnitario: round2(results.total), costoUnitario: round2(results.costo + piece.insumos) })] },
       origen: { tipo: "calculadora" },
       datosCalculo: { piece: { ...piece }, profile: { ...draft }, results: { ...results } },
       origenLabel: `Pieza de la calculadora · ${formatMoney(results.total, symbol)} c/u`,
@@ -489,14 +498,14 @@ export default function App({ backend, initial, user, onLogout }: AppProps) {
         </div>
         <nav
           aria-label="Secciones"
-          className="grid shrink-0 grid-cols-2 gap-1 rounded-xl border border-stone-200 bg-white p-1 sm:flex dark:border-stone-800 dark:bg-stone-900"
+          className="grid shrink-0 grid-cols-3 gap-1 rounded-xl border border-stone-200 bg-white p-1 sm:flex dark:border-stone-800 dark:bg-stone-900"
         >
           {VIEWS.map((v) => (
             <a
               key={v.key}
               href={v.hash}
               aria-current={view === v.key ? "page" : undefined}
-              className={`rounded-lg px-4 py-2 text-center text-sm font-medium transition sm:py-1.5 ${
+              className={`rounded-lg px-2 py-2 text-center text-sm font-medium transition sm:px-4 sm:py-1.5 ${
                 view === v.key
                   ? "bg-teal-700 text-white dark:bg-teal-500 dark:text-stone-950"
                   : "text-stone-600 hover:bg-stone-100 hover:text-stone-900 dark:text-stone-400 dark:hover:bg-stone-800 dark:hover:text-stone-100"
@@ -508,7 +517,11 @@ export default function App({ backend, initial, user, onLogout }: AppProps) {
         </nav>
       </header>
 
-      {view === "pedidos" ? (
+      {view === "estadisticas" ? (
+        <main>
+          <EstadisticasSection pedidos={pedidos} products={products} />
+        </main>
+      ) : view === "pedidos" ? (
         <main>
           <PedidosSection
             pedidos={pedidos}

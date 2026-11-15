@@ -357,6 +357,7 @@ function normalizeItems(v: Record<string, unknown>, id: string, origen: OrigenPe
       detalle: "",
       cantidad: Math.max(1, Math.floor(sanitize(v.cantidad))),
       precioUnitario: round2(sanitize(v.precioUnitario)),
+      costoUnitario: null,
     },
   ];
 }

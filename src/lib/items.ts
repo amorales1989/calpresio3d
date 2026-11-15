@@ -1,6 +1,6 @@
 // Ítems de un pedido o presupuesto: productos guardados (precio fijo) o ítems libres (envío, diseño…).
 import { round2, sanitize } from "./calc";
-import { newId, productDetail, type Product } from "./model";
+import { costoProducto, newId, productDetail, type Product } from "./model";
 
 export interface Item {
   id: string;
@@ -10,6 +10,8 @@ export interface Item {
   detalle: string; // segunda línea para el cliente: material, medidas…
   cantidad: number;
   precioUnitario: number;
+  /** Costo de una unidad al crear el ítem (para las estadísticas). null = desconocido (ítems libres). */
+  costoUnitario: number | null;
 }
 
 export const subtotalItem = (i: Pick<Item, "cantidad" | "precioUnitario">) =>
@@ -28,11 +30,12 @@ export function itemDesdeProducto(p: Product, cantidad = 1): Item {
     detalle: productDetail(p),
     cantidad,
     precioUnitario: precioProducto(p),
+    costoUnitario: round2(costoProducto(p)),
   };
 }
 
 export function itemLibre(over: Partial<Item> = {}): Item {
-  return { id: newId(), productoId: null, descripcion: "", detalle: "", cantidad: 1, precioUnitario: 0, ...over };
+  return { id: newId(), productoId: null, descripcion: "", detalle: "", cantidad: 1, precioUnitario: 0, costoUnitario: null, ...over };
 }
 
 /** Agrega un producto; si ya estaba en la lista, le suma 1 a la cantidad. */
@@ -61,5 +64,6 @@ export function normalizeItem(v: unknown): Item | null {
     detalle: s(v.detalle),
     cantidad: Math.max(1, Math.floor(sanitize(v.cantidad))),
     precioUnitario: round2(sanitize(v.precioUnitario)),
+    costoUnitario: typeof v.costoUnitario === "number" && Number.isFinite(v.costoUnitario) ? round2(sanitize(v.costoUnitario)) : null,
   };
 }

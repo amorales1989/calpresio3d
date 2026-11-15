@@ -34,6 +34,9 @@ export interface Product {
   results: CostResult;
 }
 
+/** Lo que te cuesta hacer una unidad: material, luz, desgaste, margen de error e insumos (sin el +30 %). */
+export const costoProducto = (p: Pick<Product, "results" | "piece">) => p.results.costo + p.piece.insumos;
+
 /** Datos del producto que se cargan o editan a mano. */
 export type ProductInfo = Pick<Product, "name" | "material" | "description">;
 

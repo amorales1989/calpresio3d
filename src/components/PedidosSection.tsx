@@ -5,9 +5,7 @@ import {
   AVISOS_POR_MAIL,
   ESTADOS,
   ESTADO_LABEL,
-  contarPorEstado,
   esActivo,
-  filtrarPedidos,
   formatNumeroPedido,
   hoyISO,
   ordenarPedidos,
@@ -16,12 +14,11 @@ import {
   totalPedido,
   urgencia,
   type Estado,
-  type FiltroEstado,
   type Pedido,
   type PedidoEvento,
 } from "../lib/pedidos";
 import { subtotalItem } from "../lib/items";
-import { ESTADO_CLASS, ESTADO_DOT, EstadoBadge } from "./EstadoBadge";
+import { ESTADO_CLASS, EstadoBadge } from "./EstadoBadge";
 import { Section } from "./Section";
 
 interface Props {
@@ -35,25 +32,34 @@ interface Props {
   onDelete: (p: Pedido) => void;
 }
 
+type Pestana = "en_curso" | "terminado" | "entregado" | "cancelado";
+
+const PESTANAS: { key: Pestana; label: string }[] = [
+  { key: "en_curso", label: "En curso" },
+  { key: "terminado", label: "Terminados" },
+  { key: "entregado", label: "Entregados" },
+  { key: "cancelado", label: "Cancelados" },
+];
+
+const pestanaDe = (e: Estado): Pestana => (e === "terminado" || e === "entregado" || e === "cancelado" ? e : "en_curso");
+
 const dateTimeFmt = new Intl.DateTimeFormat("es-AR", { dateStyle: "short", timeStyle: "short" });
 const dayFmt = new Intl.DateTimeFormat("es-AR", { weekday: "short", day: "numeric", month: "short" });
 const fmtDia = (iso: string) => dayFmt.format(new Date(`${iso}T12:00:00`));
 
 export function PedidosSection({ pedidos, local, mailSimulado, onNew, onEdit, onSetEstado, onReenviarAviso, onDelete }: Props) {
-  const [filtro, setFiltro] = useState<FiltroEstado>("activos");
-  const [query, setQuery] = useState("");
+  const [pestana, setPestana] = useState<Pestana>("en_curso");
   const [abierto, setAbierto] = useState<string | null>(null);
-
-  const conteo = useMemo(() => contarPorEstado(pedidos), [pedidos]);
-  const activos = pedidos.filter((p) => esActivo(p.estado)).length;
   const hoy = hoyISO();
-  const lista = useMemo(() => ordenarPedidos(filtrarPedidos(pedidos, filtro, query)), [pedidos, filtro, query]);
 
-  const chips: { key: FiltroEstado; label: string; n: number; dot?: string }[] = [
-    { key: "activos", label: "Activos", n: activos },
-    ...ESTADOS.map((e) => ({ key: e as FiltroEstado, label: ESTADO_LABEL[e], n: conteo[e], dot: ESTADO_DOT[e] })),
-    { key: "todos", label: "Todos", n: pedidos.length },
-  ];
+  const porPestana = useMemo(() => {
+    const out: Record<Pestana, Pedido[]> = { en_curso: [], terminado: [], entregado: [], cancelado: [] };
+    for (const p of ordenarPedidos(pedidos)) out[pestanaDe(p.estado)].push(p);
+    return out;
+  }, [pedidos]);
+  // Cancelados solo aparece si hay alguno (o si la tenés abierta)
+  const pestanas = PESTANAS.filter((x) => x.key !== "cancelado" || porPestana.cancelado.length > 0 || pestana === "cancelado");
+  const lista = porPestana[pestana];
 
   return (
     <Section
@@ -84,43 +90,33 @@ export function PedidosSection({ pedidos, local, mailSimulado, onNew, onEdit, on
         </div>
       ) : (
         <>
-          {/* ---------- filtros ---------- */}
-          <div className="-mx-1 mb-3 flex gap-1.5 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Filtrar por estado">
-            {chips.map((c) => {
-              const on = filtro === c.key;
+          {/* ---------- pestañas ---------- */}
+          <div className="mb-3 flex gap-1 rounded-xl bg-stone-100 p-1 dark:bg-stone-800/60" role="tablist" aria-label="Pedidos por estado">
+            {pestanas.map((x) => {
+              const on = pestana === x.key;
               return (
                 <button
-                  key={c.key}
+                  key={x.key}
                   type="button"
                   role="tab"
                   aria-selected={on}
-                  onClick={() => setFiltro(c.key)}
-                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
+                  onClick={() => setPestana(x.key)}
+                  className={`flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-medium transition sm:text-sm ${
                     on
-                      ? "border-stone-900 bg-stone-900 text-white dark:border-stone-100 dark:bg-stone-100 dark:text-stone-900"
-                      : "border-stone-300 text-stone-700 hover:bg-stone-50 dark:border-stone-700 dark:text-stone-300 dark:hover:bg-stone-800"
+                      ? "bg-white text-stone-900 shadow-sm dark:bg-stone-900 dark:text-stone-100"
+                      : "text-stone-600 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-100"
                   }`}
                 >
-                  {c.dot && <span className={`size-1.5 rounded-full ${c.dot}`} />}
-                  {c.label}
-                  <span className={`tabular-nums ${on ? "opacity-70" : "text-stone-400"}`}>{c.n}</span>
+                  <span className="truncate">{x.label}</span>
+                  <span className={`tabular-nums ${on ? "text-stone-500" : "text-stone-400"}`}>{porPestana[x.key].length}</span>
                 </button>
               );
             })}
           </div>
 
-          <input
-            type="search"
-            className="field-input mb-3"
-            placeholder="Buscar por número, cliente, descripción, email o teléfono…"
-            aria-label="Buscar pedidos"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-
           {lista.length === 0 ? (
             <p className="py-6 text-center text-sm text-stone-500">
-              {query ? `No hay pedidos que coincidan con “${query}”.` : "No hay pedidos en este estado."}
+              {pestana === "en_curso" ? "No hay pedidos en curso." : "No hay pedidos acá todavía."}
             </p>
           ) : (
             <ul className="flex flex-col gap-2">

@@ -180,7 +180,7 @@ describe("edición y normalización", () => {
       precioUnitario: 1800,
       origen: { tipo: "producto", productoId: "prod-1", nombre: "Llavero" },
     })!;
-    expect(p.items).toEqual([{ id: "viejo-1", productoId: "prod-1", descripcion: "Llavero", detalle: "", cantidad: 10, precioUnitario: 1800 }]);
+    expect(p.items).toEqual([{ id: "viejo-1", productoId: "prod-1", descripcion: "Llavero", detalle: "", cantidad: 10, precioUnitario: 1800, costoUnitario: null }]);
     expect(totalPedido(p)).toBe(18000);
   });
 
