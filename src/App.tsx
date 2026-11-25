@@ -29,6 +29,8 @@ import {
   emptyInput,
   formatNumeroPedido,
   resumenPedido,
+  textoPedido,
+  totalPedido,
   type Aviso,
   type DatosCalculo,
   type Estado,
@@ -71,6 +73,29 @@ function useSync<T>(value: T, save: (prev: T, next: T) => Promise<void>, onError
 type PedidoFormState =
   | { mode: "new"; initial: PedidoInput; origen: OrigenPedido; datosCalculo: DatosCalculo | null; origenLabel?: string }
   | { mode: "edit"; pedido: Pedido };
+
+/** Copia al portapapeles. Si el navegador no deja usar la API (p. ej. sin HTTPS válido), usa el método viejo. */
+async function copiarTexto(texto: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(texto);
+    return true;
+  } catch {
+    const area = document.createElement("textarea");
+    area.value = texto;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    try {
+      return document.execCommand("copy");
+    } catch {
+      return false;
+    } finally {
+      area.remove();
+    }
+  }
+}
 
 function avisoMsg(p: Pedido, aviso: Aviso): string {
   const n = formatNumeroPedido(p.numero);
@@ -417,6 +442,20 @@ export default function App({ backend, initial, user, onLogout }: AppProps) {
     }
   }
 
+  async function copiarPedido(p: Pedido) {
+    const ok = await copiarTexto(textoPedido(p));
+    toast.show(ok ? `Detalle de ${formatNumeroPedido(p.numero)} copiado: pegalo en el mensaje.` : "No se pudo copiar.", ok ? "ok" : "error");
+  }
+
+  async function marcarPagado(p: Pedido) {
+    try {
+      upsertPedido(await pedidosRepo.update(p.id, { ...p, cobrado: totalPedido(p) }));
+      toast.show(`${formatNumeroPedido(p.numero)} marcado como pagado.`);
+    } catch (e) {
+      fail(e);
+    }
+  }
+
   async function deletePedido(p: Pedido) {
     const ok = await dialog.confirm(
       `¿Eliminar el pedido ${formatNumeroPedido(p.numero)}?`,
@@ -533,6 +572,8 @@ export default function App({ backend, initial, user, onLogout }: AppProps) {
             onEdit={(pedido) => setPedidoForm({ mode: "edit", pedido })}
             onSetEstado={setEstadoPedido}
             onReenviarAviso={reenviarAviso}
+            onMarcarPagado={marcarPagado}
+            onCopiar={copiarPedido}
             onDelete={deletePedido}
           />
         </main>

@@ -1,9 +1,9 @@
 // Pedidos: modelo, estados y reglas puras (sin React, sin DOM, sin storage).
 // Cuando exista el backend, el servidor aplica estas mismas reglas.
 import type { CostResult } from "./calc";
-import { round2, sanitize } from "./calc";
-import { isCurrency, type Currency } from "./data";
-import { normalizeItem, totalItems, resumenItems, type Item } from "./items";
+import { formatMoney, round2, sanitize } from "./calc";
+import { CURRENCY_SYMBOLS, isCurrency, type Currency } from "./data";
+import { normalizeItem, subtotalItem, totalItems, resumenItems, type Item } from "./items";
 import type { Piece, Profile } from "./model";
 
 export const ESTADOS = [
@@ -87,6 +87,8 @@ export interface PedidoInput {
   fechaEntrega: string; // "AAAA-MM-DD" o ""
   notas: string;
   notificarCliente: boolean;
+  /** Lo que ya te pagó: 0 = sin pagar, menos que el total = seña, el total = pagado. */
+  cobrado: number;
 }
 
 export interface Pedido extends PedidoInput {
@@ -124,6 +126,24 @@ export const resumenPedido = (p: Pick<PedidoInput, "items">) => resumenItems(p.i
 
 export const MAX_ITEMS = 100;
 
+export type TipoPago = "sin_pagar" | "senado" | "pagado";
+
+export interface EstadoPago {
+  tipo: TipoPago;
+  cobrado: number;
+  /** Lo que falta cobrar (0 si está pagado). */
+  falta: number;
+}
+
+/** Cuánto pagó el cliente y cuánto falta, según lo cobrado y el total actual del pedido. */
+export function estadoPago(p: Pick<PedidoInput, "items" | "cobrado">): EstadoPago {
+  const total = totalPedido(p);
+  const cobrado = round2(sanitize(p.cobrado));
+  if (cobrado <= 0) return { tipo: "sin_pagar", cobrado: 0, falta: total };
+  if (cobrado >= total) return { tipo: "pagado", cobrado, falta: 0 };
+  return { tipo: "senado", cobrado, falta: round2(total - cobrado) };
+}
+
 export const formatNumeroPedido = (n: number) => `#${String(Math.max(1, Math.floor(sanitize(n)))).padStart(4, "0")}`;
 
 export function emptyInput(moneda: Currency = "ARS"): PedidoInput {
@@ -136,6 +156,7 @@ export function emptyInput(moneda: Currency = "ARS"): PedidoInput {
     fechaEntrega: "",
     notas: "",
     notificarCliente: true,
+    cobrado: 0,
   };
 }
 
@@ -173,7 +194,32 @@ export function limpiarInput(i: PedidoInput): PedidoInput {
     fechaEntrega: i.fechaEntrega,
     notas: i.notas.trim(),
     notificarCliente: !!email && i.notificarCliente,
+    cobrado: round2(sanitize(i.cobrado)),
   };
+}
+
+/**
+ * Resumen del pedido para pegar en un mensaje (WhatsApp, Instagram…). No incluye costos.
+ * Los *asteriscos* son negrita en WhatsApp.
+ */
+export function textoPedido(p: Pedido): string {
+  const money = (n: number) => formatMoney(n, CURRENCY_SYMBOLS[p.moneda]);
+  const pago = estadoPago(p);
+  const lineas = [
+    `*Pedido ${formatNumeroPedido(p.numero)}* · ${p.clienteNombre}`,
+    "",
+    ...p.items.map((i) => {
+      const unit = i.cantidad > 1 ? ` (${money(i.precioUnitario)} c/u)` : "";
+      const detalle = i.detalle.trim() ? `\n   ${i.detalle.trim()}` : "";
+      return `• ${i.cantidad} × ${i.descripcion}${unit}: ${money(subtotalItem(i))}${detalle}`;
+    }),
+    "",
+    `*Total: ${money(totalPedido(p))}*`,
+  ];
+  if (pago.tipo === "senado") lineas.push(`Seña: ${money(pago.cobrado)}`, `*Falta pagar: ${money(pago.falta)}*`);
+  if (pago.tipo === "pagado") lineas.push("Pagado ✅");
+  if (p.fechaEntrega) lineas.push(`Entrega: ${p.fechaEntrega.split("-").reverse().join("/")}`);
+  return lineas.join("\n");
 }
 
 /** Fecha local "AAAA-MM-DD" (no UTC: a la noche en Argentina UTC ya es mañana). */
@@ -379,6 +425,7 @@ export function normalizePedido(v: unknown): Pedido | null {
     fechaEntrega: /^\d{4}-\d{2}-\d{2}$/.test(fecha) ? fecha : "",
     notas: s(v.notas),
     notificarCliente: v.notificarCliente === true,
+    cobrado: round2(sanitize(v.cobrado)),
     estado: isEstado(v.estado) ? v.estado : "pendiente",
     creadoAt,
     actualizadoAt: isoOr(v.actualizadoAt, creadoAt)!,

@@ -67,6 +67,7 @@ function parseInput(v: unknown): PedidoInput {
     fechaEntrega: p.fechaEntrega,
     notas: p.notas,
     notificarCliente: p.notificarCliente,
+    cobrado: p.cobrado,
   };
   // normalizePedido corrige las cantidades inválidas a 1: acá se rechazan, como en el front
   const raw = Array.isArray(v.items) ? v.items : [];

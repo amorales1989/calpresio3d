@@ -6,6 +6,7 @@ import {
   ESTADOS,
   ESTADO_LABEL,
   esActivo,
+  estadoPago,
   formatNumeroPedido,
   hoyISO,
   ordenarPedidos,
@@ -29,8 +30,16 @@ interface Props {
   onEdit: (p: Pedido) => void;
   onSetEstado: (p: Pedido, estado: Estado) => void;
   onReenviarAviso: (p: Pedido) => void;
+  onMarcarPagado: (p: Pedido) => void;
+  onCopiar: (p: Pedido) => void;
   onDelete: (p: Pedido) => void;
 }
+
+const PAGO_CLASS = {
+  pagado: "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300",
+  senado: "bg-amber-100 text-amber-900 dark:bg-amber-500/15 dark:text-amber-200",
+  sin_pagar: "bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-400",
+} as const;
 
 type Pestana = "en_curso" | "terminado" | "entregado" | "cancelado";
 
@@ -47,7 +56,7 @@ const dateTimeFmt = new Intl.DateTimeFormat("es-AR", { dateStyle: "short", timeS
 const dayFmt = new Intl.DateTimeFormat("es-AR", { weekday: "short", day: "numeric", month: "short" });
 const fmtDia = (iso: string) => dayFmt.format(new Date(`${iso}T12:00:00`));
 
-export function PedidosSection({ pedidos, local, mailSimulado, onNew, onEdit, onSetEstado, onReenviarAviso, onDelete }: Props) {
+export function PedidosSection({ pedidos, local, mailSimulado, onNew, onEdit, onSetEstado, onReenviarAviso, onMarcarPagado, onCopiar, onDelete }: Props) {
   const [pestana, setPestana] = useState<Pestana>("en_curso");
   const [abierto, setAbierto] = useState<string | null>(null);
   const hoy = hoyISO();
@@ -130,6 +139,8 @@ export function PedidosSection({ pedidos, local, mailSimulado, onNew, onEdit, on
                   onEdit={() => onEdit(p)}
                   onSetEstado={(e) => onSetEstado(p, e)}
                   onReenviarAviso={() => onReenviarAviso(p)}
+                  onMarcarPagado={() => onMarcarPagado(p)}
+                  onCopiar={() => onCopiar(p)}
                   onDelete={() => onDelete(p)}
                 />
               ))}
@@ -156,6 +167,8 @@ function PedidoRow({
   onEdit,
   onSetEstado,
   onReenviarAviso,
+  onMarcarPagado,
+  onCopiar,
   onDelete,
 }: {
   p: Pedido;
@@ -165,8 +178,11 @@ function PedidoRow({
   onEdit: () => void;
   onSetEstado: (e: Estado) => void;
   onReenviarAviso: () => void;
+  onMarcarPagado: () => void;
+  onCopiar: () => void;
   onDelete: () => void;
 }) {
+  const pago = estadoPago(p);
   const sym = CURRENCY_SYMBOLS[p.moneda];
   const sig = siguienteEstado(p.estado);
   const urg = urgencia(p, hoy);
@@ -208,9 +224,18 @@ function PedidoRow({
         </div>
 
         <div className="flex shrink-0 flex-col gap-2 sm:items-end">
-          <span className="whitespace-nowrap text-base font-bold tabular-nums text-teal-800 dark:text-teal-300">
-            {formatMoney(totalPedido(p), sym)}
-          </span>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 sm:flex-col sm:items-end">
+            <span className="whitespace-nowrap text-base font-bold tabular-nums text-teal-800 dark:text-teal-300">
+              {formatMoney(totalPedido(p), sym)}
+            </span>
+            <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${PAGO_CLASS[pago.tipo]}`}>
+              {pago.tipo === "pagado"
+                ? "Pagado"
+                : pago.tipo === "senado"
+                  ? `Seña ${formatMoney(pago.cobrado, sym)} · falta ${formatMoney(pago.falta, sym)}`
+                  : "Sin pagar"}
+            </span>
+          </div>
           <div className="flex items-center gap-1.5">
             {sig && (
               <button
@@ -238,33 +263,34 @@ function PedidoRow({
         </div>
       </div>
 
-      <div className="mt-2 flex flex-wrap items-center gap-1 border-t border-stone-100 pt-2 dark:border-stone-800">
+      <div className="mt-2 flex flex-wrap items-center gap-0.5 border-t [&>button]:px-2 sm:gap-1 sm:[&>button]:px-3 border-stone-100 pt-2 dark:border-stone-800">
         <button type="button" className="btn-ghost text-xs" onClick={onToggle} aria-expanded={abierto}>
-          {abierto ? "Ocultar detalle" : "Detalle e historial"}
+          {abierto ? "Ocultar" : "Detalle"}
         </button>
         <button type="button" className="btn-ghost text-xs" onClick={onEdit}>
           Editar
         </button>
+        <button type="button" className="btn-ghost text-xs" onClick={onCopiar} title="Copiar el detalle para pegarlo en un mensaje">
+          Copiar
+        </button>
+        {pago.tipo !== "pagado" && p.estado !== "cancelado" && (
+          <button type="button" className="btn-ghost text-xs text-emerald-700 dark:text-emerald-400" onClick={onMarcarPagado}>
+            Marcar pagado
+          </button>
+        )}
         {AVISOS_POR_MAIL && (p.estado === "terminado" || p.avisoAt) && (
           <button type="button" className="btn-ghost text-xs" onClick={onReenviarAviso}>
             Reenviar aviso
           </button>
         )}
-        <button
-          type="button"
-          className="btn-ghost ml-auto text-xs text-red-700 hover:text-red-800 dark:text-red-400 dark:hover:text-red-300"
-          onClick={onDelete}
-        >
-          Eliminar
-        </button>
       </div>
 
-      {abierto && <Detalle p={p} />}
+      {abierto && <Detalle p={p} onDelete={onDelete} />}
     </li>
   );
 }
 
-function Detalle({ p }: { p: Pedido }) {
+function Detalle({ p, onDelete }: { p: Pedido; onDelete: () => void }) {
   const sym = CURRENCY_SYMBOLS[p.moneda];
   const d = p.datosCalculo;
   return (
@@ -323,6 +349,15 @@ function Detalle({ p }: { p: Pedido }) {
             </li>
           ))}
         </ol>
+      </div>
+      <div className="flex justify-end sm:col-span-2">
+        <button
+          type="button"
+          className="btn-ghost text-xs text-red-700 hover:text-red-800 dark:text-red-400 dark:hover:text-red-300"
+          onClick={onDelete}
+        >
+          Eliminar pedido
+        </button>
       </div>
     </div>
   );

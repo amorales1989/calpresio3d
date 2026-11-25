@@ -6,6 +6,8 @@ import {
   destinatariosAviso,
   editarPedido,
   emptyInput,
+  estadoPago,
+  textoPedido,
   filtrarPedidos,
   formatNumeroPedido,
   hoyISO,
@@ -52,6 +54,38 @@ describe("validación y totales", () => {
     expect(validarInput(input({ items: [item("A", 0, 500)] })).items).toBe("Las cantidades tienen que ser 1 o más.");
     const p = pedido({ items: [item("Maceta", 2, 1000), item("  ", 1, 0)] });
     expect(p.items.map((i) => i.descripcion)).toEqual(["Maceta"]);
+  });
+
+  it("estado del pago: sin pagar, señado o pagado", () => {
+    const items = [item("Maceta", 2, 1000)];
+    expect(estadoPago({ items, cobrado: 0 })).toEqual({ tipo: "sin_pagar", cobrado: 0, falta: 2000 });
+    expect(estadoPago({ items, cobrado: 500 })).toEqual({ tipo: "senado", cobrado: 500, falta: 1500 });
+    expect(estadoPago({ items, cobrado: 2000 })).toEqual({ tipo: "pagado", cobrado: 2000, falta: 0 });
+    expect(normalizePedido({ id: "viejo" })!.cobrado).toBe(0); // pedidos de antes: sin pagar
+  });
+
+  it("arma el texto para copiar en un mensaje", () => {
+    const p = pedido({
+      clienteNombre: "Carla",
+      items: [item("Maceta", 2, 6300), { ...item("Envío", 1, 3000), detalle: "A domicilio" }],
+      fechaEntrega: "2026-12-01",
+      cobrado: 5000,
+    });
+    expect(textoPedido(p)).toBe(
+      [
+        "*Pedido #0001* · Carla",
+        "",
+        "• 2 × Maceta (AR$ 6.300,00 c/u): AR$ 12.600,00",
+        "• 1 × Envío: AR$ 3.000,00",
+        "   A domicilio",
+        "",
+        "*Total: AR$ 15.600,00*",
+        "Seña: AR$ 5.000,00",
+        "*Falta pagar: AR$ 10.600,00*",
+        "Entrega: 01/12/2026",
+      ].join("\n"),
+    );
+    expect(textoPedido({ ...p, cobrado: 15600 })).toContain("Pagado ✅");
   });
 
   it("formatea el número", () => {
