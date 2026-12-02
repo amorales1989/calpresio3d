@@ -12,6 +12,13 @@ El `Dockerfile` de la raíz arma una sola imagen con la app y la API. Instruccio
 
 Sin servidor (`npm run dev`, `npm run build`), la app funciona como antes: todo en el navegador.
 
+### Entrar por Vercel (para datos móviles)
+
+El dominio `*.sslip.io` que genera Coolify no resuelve en muchas redes móviles. Por eso la app también se publica en
+Vercel (`https://calpresio3d.vercel.app`): `vercel.json` compila el front en modo servidor (`VITE_API=1`) y reenvía
+`/api/*` a la API de Coolify. El navegador solo habla con `vercel.app`, así que la cookie de sesión funciona igual.
+Si cambia la URL de Coolify, actualizarla en `vercel.json`.
+
 ## Cómo correrla
 
 Necesitás Node.js 20 o superior.
