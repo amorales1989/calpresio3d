@@ -1,6 +1,7 @@
 import type { CostResult, MLInputs } from "./calc";
 import { precioMercadoLibre, sanitize } from "./calc";
 import { CUSTOM_PRINTER, findPrinter, isCurrency, type Currency } from "./data";
+import { esFotoValida } from "./foto";
 
 export interface Profile extends MLInputs {
   id: string;
@@ -28,6 +29,8 @@ export interface Product {
   name: string;
   material: string; // ej. "PLA negro"; se muestra al cliente en el presupuesto
   description: string; // detalle opcional para el cliente (medidas, terminación…)
+  /** Miniatura comprimida (data URL, ver foto.ts); null = sin foto. */
+  foto: string | null;
   createdAt: string; // ISO
   piece: Piece;
   profile: Profile; // copia del perfil usado
@@ -38,7 +41,7 @@ export interface Product {
 export const costoProducto = (p: Pick<Product, "results" | "piece">) => p.results.costo + p.piece.insumos;
 
 /** Datos del producto que se cargan o editan a mano. */
-export type ProductInfo = Pick<Product, "name" | "material" | "description">;
+export type ProductInfo = Pick<Product, "name" | "material" | "description" | "foto">;
 
 /** Detalle que ve el cliente debajo del nombre: "Detalle · Material: PLA negro". */
 export function productDetail(p: Pick<Product, "material" | "description">): string {
@@ -149,6 +152,7 @@ export function normalizeProduct(v: unknown): Product | null {
     name: str(v.name, "Producto sin nombre"),
     material: typeof v.material === "string" ? v.material : "",
     description: typeof v.description === "string" ? v.description : "",
+    foto: esFotoValida(v.foto) ? v.foto : null,
     createdAt: date,
     piece: normalizePiece(v.piece),
     profile,

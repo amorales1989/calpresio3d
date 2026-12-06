@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { formatMoney, round2 } from "../lib/calc";
+import { comprimirFoto } from "../lib/fotoNavegador";
 import type { ProductInfo } from "../lib/model";
 import { NumberField } from "./NumberField";
 import { TextField } from "./TextField";
@@ -12,7 +13,7 @@ export interface PrecioEditable {
   symbol: string;
 }
 
-/** Nombre, material y detalle de un producto: al guardarlo desde Resultados y al editarlo en Mis productos. */
+/** Nombre, material, detalle y foto de un producto: al guardarlo desde Resultados y al editarlo en Mis productos. */
 export function ProductInfoForm({
   initial,
   precio,
@@ -26,10 +27,24 @@ export function ProductInfoForm({
   onSubmit: (info: ProductInfo, precio?: number) => void;
   onCancel: () => void;
 }) {
-  const [info, setInfo] = useState<ProductInfo>(initial ?? { name: "", material: "", description: "" });
+  const [info, setInfo] = useState<ProductInfo>(initial ?? { name: "", material: "", description: "", foto: null });
+  const [fotoEstado, setFotoEstado] = useState<"" | "procesando" | "error">("");
+  const fotoRef = useRef<HTMLInputElement>(null);
   const [valor, setValor] = useState(precio?.valor ?? 0);
   const distinto = precio !== undefined && Math.abs(round2(valor) - round2(precio.calculado)) > 0.004;
-  const set = (k: keyof ProductInfo) => (v: string) => setInfo((x) => ({ ...x, [k]: v }));
+  const set = (k: "name" | "material" | "description") => (v: string) => setInfo((x) => ({ ...x, [k]: v }));
+
+  async function elegirFoto(file: File | undefined) {
+    if (!file) return;
+    setFotoEstado("procesando");
+    try {
+      const foto = await comprimirFoto(file);
+      setInfo((x) => ({ ...x, foto }));
+      setFotoEstado("");
+    } catch {
+      setFotoEstado("error");
+    }
+  }
 
   return (
     <form
@@ -38,12 +53,45 @@ export function ProductInfoForm({
         e.preventDefault();
         if (!info.name.trim()) return;
         onSubmit(
-          { name: info.name.trim(), material: info.material.trim(), description: info.description.trim() },
+          { name: info.name.trim(), material: info.material.trim(), description: info.description.trim(), foto: info.foto },
           precio ? round2(valor) : undefined,
         );
       }}
       onKeyDown={(e) => e.key === "Escape" && onCancel()}
     >
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={() => fotoRef.current?.click()}
+          className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-dashed border-stone-300 bg-stone-50 text-xs text-stone-500 hover:bg-stone-100 dark:border-stone-700 dark:bg-stone-800/50 dark:hover:bg-stone-800"
+          aria-label={info.foto ? "Cambiar foto" : "Agregar foto"}
+        >
+          {info.foto ? <img src={info.foto} alt="" className="size-full object-cover" /> : fotoEstado === "procesando" ? "…" : "📷 Foto"}
+        </button>
+        <div className="flex min-w-0 flex-col items-start gap-1 text-xs">
+          <button type="button" className="text-teal-700 underline dark:text-teal-400" onClick={() => fotoRef.current?.click()}>
+            {info.foto ? "Cambiar foto" : "Agregar foto (opcional)"}
+          </button>
+          {info.foto && (
+            <button type="button" className="text-red-700 underline dark:text-red-400" onClick={() => setInfo((x) => ({ ...x, foto: null }))}>
+              Quitar foto
+            </button>
+          )}
+          {fotoEstado === "procesando" && <span className="text-stone-500">Achicando la foto…</span>}
+          {fotoEstado === "error" && <span className="text-red-700 dark:text-red-400">No se pudo leer esa imagen. Probá con otra (JPG o PNG).</span>}
+          {!fotoEstado && <span className="text-stone-500">Se guarda en miniatura para que ocupe poco.</span>}
+        </div>
+        <input
+          ref={fotoRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => {
+            void elegirFoto(e.target.files?.[0]);
+            e.target.value = "";
+          }}
+        />
+      </div>
       <TextField label="Nombre del producto" value={info.name} onChange={set("name")} maxLength={80} placeholder="Ej: Soporte de auriculares" autoFocus />
       <TextField label="Material" value={info.material} onChange={set("material")} maxLength={60} placeholder="Ej: PLA negro, PETG transparente" />
       <TextField
@@ -78,7 +126,7 @@ export function ProductInfoForm({
         </div>
       )}
       <div className="flex gap-2">
-        <button type="submit" className="btn-primary flex-1" disabled={!info.name.trim()}>
+        <button type="submit" className="btn-primary flex-1" disabled={!info.name.trim() || fotoEstado === "procesando"}>
           {submitLabel}
         </button>
         <button type="button" className="btn-secondary" onClick={onCancel}>

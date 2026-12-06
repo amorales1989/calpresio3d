@@ -10,6 +10,7 @@ const prod: Product = {
   name: "Maceta",
   material: "",
   description: "",
+  foto: null,
   createdAt: "2026-11-01T12:00:00.000Z",
   piece: { ...defaultPiece(), insumos: 100 },
   profile: defaultProfile(),

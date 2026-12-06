@@ -7,6 +7,7 @@ const prod = (id: string, name: string, total: number): Product => ({
   name,
   material: "PLA negro",
   description: "",
+  foto: null,
   createdAt: "2026-11-12T12:00:00.000Z",
   piece: defaultPiece(),
   profile: defaultProfile(),
