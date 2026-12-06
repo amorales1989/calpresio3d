@@ -1,6 +1,6 @@
 // Ítems de un pedido o presupuesto: productos guardados (precio fijo) o ítems libres (envío, diseño…).
 import { round2, sanitize } from "./calc";
-import { costoProducto, newId, productDetail, type Product } from "./model";
+import { costoConocido, newId, productDetail, type Product } from "./model";
 
 export interface Item {
   id: string;
@@ -30,7 +30,7 @@ export function itemDesdeProducto(p: Product, cantidad = 1): Item {
     detalle: productDetail(p),
     cantidad,
     precioUnitario: precioProducto(p),
-    costoUnitario: round2(costoProducto(p)),
+    costoUnitario: costoConocido(p) === null ? null : round2(costoConocido(p)!),
   };
 }
 

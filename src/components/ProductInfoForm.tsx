@@ -5,12 +5,14 @@ import type { ProductInfo } from "../lib/model";
 import { NumberField } from "./NumberField";
 import { TextField } from "./TextField";
 
-/** Precio de venta editable (solo al editar un producto guardado). */
+/** Precio de venta editable (al editar un producto guardado o al cargar uno a mano). */
 export interface PrecioEditable {
   valor: number;
-  /** El que sale de la calculadora, para volver a él. */
-  calculado: number;
+  /** El que sale de la calculadora, para volver a él (no hay en los productos cargados a mano). */
+  calculado?: number;
   symbol: string;
+  /** Productos cargados a mano: también se edita el costo (para las estadísticas). */
+  costo?: number;
 }
 
 /** Nombre, material, detalle y foto de un producto: al guardarlo desde Resultados y al editarlo en Mis productos. */
@@ -24,14 +26,19 @@ export function ProductInfoForm({
   initial?: ProductInfo;
   precio?: PrecioEditable;
   submitLabel: string;
-  onSubmit: (info: ProductInfo, precio?: number) => void;
+  onSubmit: (info: ProductInfo, precio?: number, costo?: number) => void;
   onCancel: () => void;
 }) {
   const [info, setInfo] = useState<ProductInfo>(initial ?? { name: "", material: "", description: "", foto: null });
   const [fotoEstado, setFotoEstado] = useState<"" | "procesando" | "error">("");
   const fotoRef = useRef<HTMLInputElement>(null);
   const [valor, setValor] = useState(precio?.valor ?? 0);
-  const distinto = precio !== undefined && Math.abs(round2(valor) - round2(precio.calculado)) > 0.004;
+  const [costo, setCosto] = useState(precio?.costo ?? 0);
+  const calculado = precio?.calculado;
+  const distinto = calculado !== undefined && Math.abs(round2(valor) - round2(calculado)) > 0.004;
+  const conCosto = precio?.costo !== undefined;
+  // Al cargar a mano (sin precio calculado) el precio es obligatorio
+  const faltaPrecio = precio !== undefined && calculado === undefined && valor <= 0;
   const set = (k: "name" | "material" | "description") => (v: string) => setInfo((x) => ({ ...x, [k]: v }));
 
   async function elegirFoto(file: File | undefined) {
@@ -51,10 +58,11 @@ export function ProductInfoForm({
       className="flex flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!info.name.trim()) return;
+        if (!info.name.trim() || faltaPrecio) return;
         onSubmit(
           { name: info.name.trim(), material: info.material.trim(), description: info.description.trim(), foto: info.foto },
           precio ? round2(valor) : undefined,
+          conCosto ? round2(costo) : undefined,
         );
       }}
       onKeyDown={(e) => e.key === "Escape" && onCancel()}
@@ -103,7 +111,7 @@ export function ProductInfoForm({
         hint="El material y el detalle aparecen en el presupuesto; los costos no."
       />
       {precio && (
-        <div className="sm:max-w-xs">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <NumberField
             label="Precio de venta"
             prefix={precio.symbol}
@@ -111,10 +119,12 @@ export function ProductInfoForm({
             value={valor}
             onChange={setValor}
             hint={
-              distinto ? (
+              calculado === undefined ? (
+                faltaPrecio ? <span className="text-amber-700 dark:text-amber-400">Poné el precio.</span> : "Lo que le cobrás al cliente."
+              ) : distinto ? (
                 <>
-                  Calculado: {formatMoney(precio.calculado, precio.symbol)} ·{" "}
-                  <button type="button" className="text-teal-700 underline dark:text-teal-400" onClick={() => setValor(round2(precio.calculado))}>
+                  Calculado: {formatMoney(calculado, precio.symbol)} ·{" "}
+                  <button type="button" className="text-teal-700 underline dark:text-teal-400" onClick={() => setValor(round2(calculado))}>
                     usar ese
                   </button>
                 </>
@@ -123,10 +133,20 @@ export function ProductInfoForm({
               )
             }
           />
+          {conCosto && (
+            <NumberField
+              label="Costo (opcional)"
+              prefix={precio.symbol}
+              step={100}
+              value={costo}
+              onChange={setCosto}
+              hint="Lo que te cuesta hacerlo. Sirve para ver la ganancia en Estadísticas."
+            />
+          )}
         </div>
       )}
       <div className="flex gap-2">
-        <button type="submit" className="btn-primary flex-1" disabled={!info.name.trim() || fotoEstado === "procesando"}>
+        <button type="submit" className="btn-primary flex-1" disabled={!info.name.trim() || faltaPrecio || fotoEstado === "procesando"}>
           {submitLabel}
         </button>
         <button type="button" className="btn-secondary" onClick={onCancel}>

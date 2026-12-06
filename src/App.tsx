@@ -106,10 +106,11 @@ function avisoMsg(p: Pedido, aviso: Aviso): string {
 
 // ---------- pantallas: pedidos (inicio) y calculadora ----------
 
-type View = "pedidos" | "calculadora" | "estadisticas";
+type View = "pedidos" | "productos" | "calculadora" | "estadisticas";
 
 const VIEWS: { key: View; label: string; hash: string }[] = [
   { key: "pedidos", label: "Pedidos", hash: "#/pedidos" },
+  { key: "productos", label: "Productos", hash: "#/productos" },
   { key: "calculadora", label: "Calculadora", hash: "#/calculadora" },
   { key: "estadisticas", label: "Estadísticas", hash: "#/estadisticas" },
 ];
@@ -327,18 +328,36 @@ export default function App({ backend, initial, user, onLogout }: AppProps) {
       piece: { ...piece },
       profile: { ...draft },
       results: { ...results },
+      manual: false,
     };
     setProducts((list) => [product, ...list]);
     toast.show(`“${info.name}” guardado en Mis productos.`);
   }
 
-  function updateProduct(id: string, info: ProductInfo, precio?: number) {
+  /** Producto cargado a mano: precio y costo escritos, sin pieza calculada. */
+  function createManualProduct(info: ProductInfo, precio: number, costo: number) {
+    const profile = { ...draft };
+    const product: Product = {
+      id: newId(),
+      ...info,
+      createdAt: new Date().toISOString(),
+      piece: { ...defaultPiece(), profitMultiplier: 0 },
+      profile,
+      results: { horas: 0, material: 0, luz: 0, desgaste: 0, error: 0, costo, insumos: 0, total: precio, precioML: precioMercadoLibre(precio, profile) },
+      manual: true,
+    };
+    setProducts((list) => [product, ...list]);
+    toast.show(`“${info.name}” agregado a tus productos.`);
+  }
+
+  function updateProduct(id: string, info: ProductInfo, precio?: number, costo?: number) {
     setProducts((list) =>
       list.map((x) => {
         if (x.id !== id) return x;
         if (precio === undefined) return { ...x, ...info };
-        // El precio de venta se puede cambiar a mano: el costo queda igual y el precio ML se recalcula
-        return { ...x, ...info, results: { ...x.results, total: precio, precioML: precioMercadoLibre(precio, x.profile) } };
+        // El precio de venta se puede cambiar a mano (y el costo, en los cargados a mano); el precio ML se recalcula
+        const results = { ...x.results, total: precio, precioML: precioMercadoLibre(precio, x.profile) };
+        return { ...x, ...info, results: costo === undefined ? results : { ...results, costo } };
       }),
     );
     toast.show("Producto actualizado.");
@@ -350,6 +369,7 @@ export default function App({ backend, initial, user, onLogout }: AppProps) {
     // Si el perfil todavía existe, se carga la versión del producto como borrador
     // (si cambió desde entonces, queda marcado "con cambios" y se puede guardar o descartar).
     setDraft({ ...p.profile });
+    goTo("calculadora");
     window.scrollTo({ top: 0, behavior: "smooth" });
     toast.show(`Cargado “${p.name}”.`);
   }
@@ -537,14 +557,14 @@ export default function App({ backend, initial, user, onLogout }: AppProps) {
         </div>
         <nav
           aria-label="Secciones"
-          className="grid shrink-0 grid-cols-3 gap-1 rounded-xl border border-stone-200 bg-white p-1 sm:flex dark:border-stone-800 dark:bg-stone-900"
+          className="grid shrink-0 grid-cols-4 gap-1 rounded-xl border border-stone-200 bg-white p-1 sm:flex dark:border-stone-800 dark:bg-stone-900"
         >
           {VIEWS.map((v) => (
             <a
               key={v.key}
               href={v.hash}
               aria-current={view === v.key ? "page" : undefined}
-              className={`rounded-lg px-2 py-2 text-center text-sm font-medium transition sm:px-4 sm:py-1.5 ${
+              className={`rounded-lg px-1 py-2 text-center text-xs font-medium transition sm:px-4 sm:py-1.5 sm:text-sm ${
                 view === v.key
                   ? "bg-teal-700 text-white dark:bg-teal-500 dark:text-stone-950"
                   : "text-stone-600 hover:bg-stone-100 hover:text-stone-900 dark:text-stone-400 dark:hover:bg-stone-800 dark:hover:text-stone-100"
@@ -559,6 +579,22 @@ export default function App({ backend, initial, user, onLogout }: AppProps) {
       {view === "estadisticas" ? (
         <main>
           <EstadisticasSection pedidos={pedidos} products={products} />
+        </main>
+      ) : view === "productos" ? (
+        <main>
+          <ProductsSection
+            products={products}
+            onLoad={loadProduct}
+            onDuplicate={duplicateProduct}
+            onUpdate={updateProduct}
+            onCreate={createManualProduct}
+            currency={draft.currency}
+            onDelete={deleteProduct}
+            onExport={exportAll}
+            onImport={importAll}
+            onPedido={pedidoDesdeProducto}
+            onQuote={(p) => setQuote(p ? { currency: p.profile.currency, keys: [p.id] } : { currency: draft.currency, keys: [] })}
+          />
         </main>
       ) : view === "pedidos" ? (
         <main>
@@ -606,18 +642,6 @@ export default function App({ backend, initial, user, onLogout }: AppProps) {
               onPedido={pedidoDesdeCalculadora}
             />
           </div>
-
-          <ProductsSection
-            products={products}
-            onLoad={loadProduct}
-            onDuplicate={duplicateProduct}
-          onUpdate={updateProduct}
-            onDelete={deleteProduct}
-            onExport={exportAll}
-            onImport={importAll}
-            onPedido={pedidoDesdeProducto}
-            onQuote={(p) => setQuote(p ? { currency: p.profile.currency, keys: [p.id] } : { currency: draft.currency, keys: [] })}
-          />
         </main>
       )}
 

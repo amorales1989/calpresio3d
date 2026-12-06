@@ -19,5 +19,7 @@ describe("fotos de productos", () => {
     expect(normalizeProduct({ ...base, foto: chica })!.foto).toBe(chica);
     expect(normalizeProduct({ ...base, foto: "javascript:alert(1)" })!.foto).toBeNull();
     expect(normalizeProduct(base)!.foto).toBeNull(); // productos de antes: sin foto
+    expect(normalizeProduct(base)!.manual).toBe(false);
+    expect(normalizeProduct({ ...base, manual: true })!.manual).toBe(true);
   });
 });

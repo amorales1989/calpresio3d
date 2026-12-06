@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { calculate, formatMoney } from "../lib/calc";
-import { CURRENCY_SYMBOLS } from "../lib/data";
+import { CURRENCY_SYMBOLS, type Currency } from "../lib/data";
 import { costoProducto, type Product, type ProductInfo } from "../lib/model";
 import { ProductInfoForm } from "./ProductInfoForm";
 import { Section } from "./Section";
@@ -9,7 +9,11 @@ interface Props {
   products: Product[];
   onLoad: (p: Product) => void;
   onDuplicate: (p: Product) => void;
-  onUpdate: (id: string, info: ProductInfo, precio?: number) => void;
+  onUpdate: (id: string, info: ProductInfo, precio?: number, costo?: number) => void;
+  /** Alta a mano, sin la calculadora. */
+  onCreate: (info: ProductInfo, precio: number, costo: number) => void;
+  /** Moneda de los productos nuevos cargados a mano (la del perfil activo). */
+  currency: Currency;
   onDelete: (p: Product) => void;
   onExport: () => void;
   onImport: (file: File) => void;
@@ -30,8 +34,9 @@ const letraDe = (name: string) => {
   return c >= "A" && c <= "Z" ? c : c === "Ñ" ? "Ñ" : "#";
 };
 
-export function ProductsSection({ products, onLoad, onDuplicate, onUpdate, onDelete, onExport, onImport, onQuote, onPedido }: Props) {
+export function ProductsSection({ products, onLoad, onDuplicate, onUpdate, onCreate, currency, onDelete, onExport, onImport, onQuote, onPedido }: Props) {
   const [query, setQuery] = useState("");
+  const [creando, setCreando] = useState(false);
   const [abiertoId, setAbiertoId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -53,12 +58,14 @@ export function ProductsSection({ products, onLoad, onDuplicate, onUpdate, onDel
 
   return (
     <Section
-      step={3}
       title="Mis productos"
-      description="Tus piezas guardadas, en orden alfabético. Tocá una para ver el detalle."
+      description="En orden alfabético. Tocá uno para ver el detalle."
       actions={
         <div className="flex flex-wrap gap-2">
-          <button type="button" className="btn-primary text-xs" onClick={() => onQuote(null)}>
+          <button type="button" className="btn-primary text-xs" onClick={() => setCreando(true)} disabled={creando}>
+            + Nuevo producto
+          </button>
+          <button type="button" className="btn-secondary text-xs" onClick={() => onQuote(null)}>
             Presupuesto PDF
           </button>
           <button type="button" className="btn-secondary text-xs" onClick={onExport}>
@@ -81,10 +88,28 @@ export function ProductsSection({ products, onLoad, onDuplicate, onUpdate, onDel
         </div>
       }
     >
+      {creando && (
+        <div className="mb-4 rounded-xl border border-teal-700/30 bg-teal-50/50 p-3 dark:border-teal-400/30 dark:bg-teal-400/5">
+          <div className="mb-3 text-sm font-semibold">Nuevo producto</div>
+          <ProductInfoForm
+            precio={{ valor: 0, symbol: CURRENCY_SYMBOLS[currency], costo: 0 }}
+            submitLabel="Agregar producto"
+            onSubmit={(info, precio, costo) => {
+              onCreate(info, precio ?? 0, costo ?? 0);
+              setCreando(false);
+            }}
+            onCancel={() => setCreando(false)}
+          />
+        </div>
+      )}
+
       {products.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-stone-300 p-6 text-center text-sm text-stone-500 dark:border-stone-700">
-          Todavía no guardaste productos. Calculá una pieza y tocá <span className="font-medium">“Guardar como producto”</span>.
-        </p>
+        !creando && (
+          <p className="rounded-xl border border-dashed border-stone-300 p-6 text-center text-sm text-stone-500 dark:border-stone-700">
+            Todavía no tenés productos. Agregá uno con <span className="font-medium">“+ Nuevo producto”</span> o calculá una pieza en la
+            Calculadora y tocá <span className="font-medium">“Guardar como producto”</span>.
+          </p>
+        )
       ) : (
         <>
           <input
@@ -110,10 +135,14 @@ export function ProductsSection({ products, onLoad, onDuplicate, onUpdate, onDel
                         <li key={p.id} className="p-3">
                           <ProductInfoForm
                             initial={p}
-                            precio={{ valor: p.results.total, calculado: precioCalculado(p), symbol: CURRENCY_SYMBOLS[p.profile.currency] }}
+                            precio={
+                              p.manual
+                                ? { valor: p.results.total, symbol: CURRENCY_SYMBOLS[p.profile.currency], costo: costoProducto(p) }
+                                : { valor: p.results.total, calculado: precioCalculado(p), symbol: CURRENCY_SYMBOLS[p.profile.currency] }
+                            }
                             submitLabel="Guardar cambios"
-                            onSubmit={(info, precio) => {
-                              onUpdate(p.id, info, precio);
+                            onSubmit={(info, precio, costo) => {
+                              onUpdate(p.id, info, precio, costo);
                               setEditingId(null);
                             }}
                             onCancel={() => setEditingId(null)}
@@ -167,7 +196,8 @@ function Fila({
   onPedido: () => void;
 }) {
   const money = (n: number) => formatMoney(n, CURRENCY_SYMBOLS[p.profile.currency]);
-  const editado = Math.abs(p.results.total - precioCalculado(p)) > 0.004;
+  const editado = !p.manual && Math.abs(p.results.total - precioCalculado(p)) > 0.004;
+  const costo = costoProducto(p);
 
   return (
     <li>
@@ -193,15 +223,19 @@ function Fila({
           {p.foto && <img src={p.foto} alt={p.name} className="max-h-48 self-start rounded-lg object-contain" />}
           {p.description.trim() && <p className="text-sm text-stone-600 dark:text-stone-400">{p.description}</p>}
           <div className="text-xs text-stone-500">
-            {p.piece.grams} g · {p.piece.hours} h {p.piece.minutes} min · {p.profile.name} · {dateFmt.format(new Date(p.createdAt))}
+            {p.manual
+              ? `Cargado a mano · ${dateFmt.format(new Date(p.createdAt))}`
+              : `${p.piece.grams} g · ${p.piece.hours} h ${p.piece.minutes} min · ${p.profile.name} · ${dateFmt.format(new Date(p.createdAt))}`}
           </div>
           <dl className="grid grid-cols-3 gap-2 text-xs tabular-nums">
             <div className="min-w-0">
               <dt className="text-stone-500">Costo</dt>
-              <dd className="font-medium [overflow-wrap:anywhere]">{money(costoProducto(p))}</dd>
+              <dd className="font-medium [overflow-wrap:anywhere]">{p.manual && costo <= 0 ? "—" : money(costo)}</dd>
             </div>
             <div className="min-w-0">
-              <dt className="text-stone-500">{editado ? "Precio (editado)" : `Precio (×${p.piece.profitMultiplier.toLocaleString("es-AR")})`}</dt>
+              <dt className="text-stone-500">
+                {p.manual ? "Precio" : editado ? "Precio (editado)" : `Precio (×${p.piece.profitMultiplier.toLocaleString("es-AR")})`}
+              </dt>
               <dd className="font-semibold text-teal-800 [overflow-wrap:anywhere] dark:text-teal-300">{money(p.results.total)}</dd>
             </div>
             <div className="min-w-0">
@@ -219,9 +253,11 @@ function Fila({
             <button type="button" className="btn-secondary px-2 text-xs" onClick={onEdit}>
               Editar
             </button>
-            <button type="button" className="btn-ghost text-xs" onClick={onLoad}>
-              Cargar
-            </button>
+            {!p.manual && (
+              <button type="button" className="btn-ghost text-xs" onClick={onLoad} title="Abrir en la calculadora">
+                Cargar
+              </button>
+            )}
             <button type="button" className="btn-ghost text-xs" onClick={onDuplicate}>
               Duplicar
             </button>

@@ -2,7 +2,7 @@
 import { round2 } from "./calc";
 import type { Currency } from "./data";
 import { subtotalItem, type Item } from "./items";
-import { costoProducto, type Product } from "./model";
+import { costoConocido, type Product } from "./model";
 import { hoyISO, type Estado, type Pedido } from "./pedidos";
 
 /** Pedidos que cuentan como vendidos. */
@@ -38,7 +38,7 @@ export function enPeriodo(fecha: string, periodo: Periodo, hoy = hoyISO()): bool
 export function costoUnitarioItem(i: Item, p: Pedido, productos: Map<string, Product>): number | null {
   if (i.costoUnitario !== null) return i.costoUnitario;
   const prod = i.productoId ? productos.get(i.productoId) : undefined;
-  if (prod) return costoProducto(prod);
+  if (prod) return costoConocido(prod);
   if (p.datosCalculo && p.items.length === 1) return p.datosCalculo.results.costo + p.datosCalculo.piece.insumos;
   return null;
 }

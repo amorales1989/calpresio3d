@@ -31,6 +31,8 @@ export interface Product {
   description: string; // detalle opcional para el cliente (medidas, terminación…)
   /** Miniatura comprimida (data URL, ver foto.ts); null = sin foto. */
   foto: string | null;
+  /** Cargado a mano (precio y costo escritos, sin pasar por la calculadora). */
+  manual: boolean;
   createdAt: string; // ISO
   piece: Piece;
   profile: Profile; // copia del perfil usado
@@ -39,6 +41,12 @@ export interface Product {
 
 /** Lo que te cuesta hacer una unidad: material, luz, desgaste, margen de error e insumos (sin el +30 %). */
 export const costoProducto = (p: Pick<Product, "results" | "piece">) => p.results.costo + p.piece.insumos;
+
+/** Costo para las estadísticas: null si es un producto cargado a mano sin costo (no se sabe). */
+export const costoConocido = (p: Pick<Product, "results" | "piece" | "manual">): number | null => {
+  const c = costoProducto(p);
+  return p.manual && c <= 0 ? null : c;
+};
 
 /** Datos del producto que se cargan o editan a mano. */
 export type ProductInfo = Pick<Product, "name" | "material" | "description" | "foto">;
@@ -153,6 +161,7 @@ export function normalizeProduct(v: unknown): Product | null {
     material: typeof v.material === "string" ? v.material : "",
     description: typeof v.description === "string" ? v.description : "",
     foto: esFotoValida(v.foto) ? v.foto : null,
+    manual: v.manual === true,
     createdAt: date,
     piece: normalizePiece(v.piece),
     profile,

@@ -8,6 +8,7 @@ const prod = (id: string, name: string, total: number): Product => ({
   material: "PLA negro",
   description: "",
   foto: null,
+  manual: false,
   createdAt: "2026-11-12T12:00:00.000Z",
   piece: defaultPiece(),
   profile: defaultProfile(),
@@ -31,6 +32,13 @@ describe("ítems", () => {
     expect(items.map((i) => [i.descripcion, i.cantidad])).toEqual([["Maceta", 2], ["Llavero", 1]]);
     expect(totalItems(items)).toBe(2500);
     expect(resumenItems(items)).toBe("2 × Maceta, Llavero");
+  });
+
+  it("un producto cargado a mano sin costo deja el costo como desconocido", () => {
+    const manual = { ...prod("x", "Taza", 5000), manual: true };
+    expect(itemDesdeProducto(manual).costoUnitario).toBeNull();
+    const conCosto = { ...manual, results: { ...manual.results, costo: 1800 } };
+    expect(itemDesdeProducto(conCosto).costoUnitario).toBe(1800);
   });
 
   it("normaliza ítems rotos", () => {
